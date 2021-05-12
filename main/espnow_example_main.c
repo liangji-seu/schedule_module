@@ -40,12 +40,14 @@
 #define ESPNOW_SEND_DELAY 25
 #define ESPNOW_SEND_LEN 250
 
+
 #define ECHO_TEST_TXD  (GPIO_NUM_1)
 #define ECHO_TEST_RXD  (GPIO_NUM_3)
 #define ECHO_TEST_RTS  (UART_PIN_NO_CHANGE)
 #define ECHO_TEST_CTS  (UART_PIN_NO_CHANGE)
 
 #define READ_DATA_DELAY 50
+#define XQUEUESEND_TIMEOUT 512
 
 // #define CHANNEL_CMD_SET_LEN 7
 // #define CHANNEL_CMD_GET_LEN 7
@@ -58,7 +60,8 @@ static const char *TAG = "ESP";
 static const char configBuf[] = "channel";
 static const char getConfigBuf[] = "get channel";
 static const char getMeshVersion[] = "get version";
-static const char meshVersion[] = "mesh-v1.0";
+static const char meshVersion[] = "mesh-v1.1";
+static uint8_t module_restart_flag = 0;
 // static const int8_t tx_power_value = 52;
 static xQueueHandle s_example_espnow_queue;
 
@@ -66,19 +69,20 @@ static uint8_t s_example_broadcast_mac[ESP_NOW_ETH_ALEN] = { 0xFF, 0xFF, 0xFF, 0
 // static uint8_t setChannel[CHANNEL_CMD_SET_LEN] = { 0x00, 0x70, 0x20, 0x00, 0x01, 0x00, 0x00 };
 // static uint8_t getChannel[CHANNEL_CMD_GET_LEN] = { 0x00, 0x71, 0x20, 0x00, 0x00, 0x00, 0x00 };
 
-static  struct espUartData
+struct espUartData
 {
     uint8_t * data;
     uint16_t len;
 };
 
 static struct espUartData uartRead_;
-
+// static uint8_t tmp = sizeof(example_espnow_data_t);
 //esp uart
 /////////////////////////////////////////////////////////////////////
 #define EX_UART_NUM UART_NUM_0
 #define BUF_SIZE (1024)
 #define RD_BUF_SIZE (BUF_SIZE)
+// #define SEND_BUF_HEAD sizeof(example_espnow_data_t)
 #define SEND_BUF_HEAD 10
 ////////////////////////////////////////////////////////////////////
 
@@ -117,7 +121,7 @@ static void example_espnow_send_cb(const uint8_t *mac_addr, esp_now_send_status_
     evt.id = EXAMPLE_ESPNOW_SEND_CB;
     memcpy(send_cb->mac_addr, mac_addr, ESP_NOW_ETH_ALEN);
     send_cb->status = status;
-    if (xQueueSend(s_example_espnow_queue, &evt, portMAX_DELAY) != pdTRUE) {// portMAX_DELAY 2000/portTICK_RATE_MS
+    if (xQueueSend(s_example_espnow_queue, &evt, XQUEUESEND_TIMEOUT) != pdTRUE) {// portMAX_DELAY 2000/portTICK_RATE_MS
         ESP_LOGW(TAG, "Send send queue fail");
     }
 }
@@ -141,7 +145,7 @@ static void example_espnow_recv_cb(const uint8_t *mac_addr, const uint8_t *data,
     }   
     memcpy(recv_cb->data, data, len);
     recv_cb->data_len = len;
-    if (xQueueSend(s_example_espnow_queue, &evt, portMAX_DELAY) != pdTRUE) {//portMAX_DELAY 2000/portTICK_RATE_MS
+    if (xQueueSend(s_example_espnow_queue, &evt, XQUEUESEND_TIMEOUT) != pdTRUE) {//portMAX_DELAY 2000/portTICK_RATE_MS
         ESP_LOGW(TAG, "Send receive queue fail");
         free(recv_cb->data);
     }
@@ -232,100 +236,121 @@ static void example_espnow_task(void *pvParameter)
     uint8_t getCmpMeshValue = 0;
     uint8_t getChannelVe = 0;
     uint8_t getVersionVe = 0;
+    uint8_t setChannelVe = 0;
     example_espnow_event_recv_cb_t *recv_cb = NULL;
-    while (xQueueReceive(s_example_espnow_queue, &evt, portMAX_DELAY) == pdTRUE) {
+    while ( (xQueueReceive(s_example_espnow_queue, &evt, portMAX_DELAY) == pdTRUE) && (module_restart_flag == 0) ) {//portMAX_DELAY
         switch (evt.id) {
-            case EXAMPLE_ESPNOW_SEND_CB:
+        case EXAMPLE_ESPNOW_SEND_CB:
+        {
+            tmpSendValue = 0;
+            bzero(dtmp, RD_BUF_SIZE);
+
+            int uarlen = uart_read_bytes(EX_UART_NUM, dtmp, BUF_SIZE, 5 / portTICK_RATE_MS); //UART_NUM_1 EX_UART_NUM READ_DATA_DELAY
+            uartRead_.len = uarlen;
+            if (uarlen > (ESPNOW_SEND_LEN - SEND_BUF_HEAD))
             {
-                tmpSendValue = 0;
-                do{
-                    if (send_param->delay > 0) {
-                        vTaskDelay(send_param->delay/portTICK_RATE_MS);
-                    }
-                    bzero(dtmp, RD_BUF_SIZE);
-
-                    int uarlen = uart_read_bytes(EX_UART_NUM, dtmp, BUF_SIZE,  READ_DATA_DELAY/ portTICK_RATE_MS);//UART_NUM_1 EX_UART_NUM
-                    uartRead_.len = uarlen;
-                    if(uarlen > 240){
-                        uartRead_.len = 240;
-                    }
-                    // if(uarlen > 0){
-                    // uart_flush_input(EX_UART_NUM);
-                    // }   
-           
-  
-                    getChannelVe = 0;
-                    getVersionVe = 0;
-                    if(uartRead_.len > 0 && uartRead_.len <= 240 ){
-                        cmpValue = memcmp(configBuf,(char*)uartRead_.data,strlen(configBuf));
-                        getCmpConfigValue = memcmp(getConfigBuf,(char*)uartRead_.data, strlen(getConfigBuf));
-                        getCmpMeshValue = memcmp(getMeshVersion,(char*)uartRead_.data,strlen(getMeshVersion));
-                        if(getCmpConfigValue == 0){
-                            getCmpConfigValue = resetFlashChannel;
-                            getConfig_Char = (char*)malloc(sizeof(uint8_t)*3);
-                            if(getConfig_Char == NULL){
-                            ESP_LOGE(TAG, "malloc for channel judge is  error!");
-                            esp_restart();
-                            }
-                            bzero(getConfig_Char,sizeof(uint8_t)*3);
-                            itoa(getCmpConfigValue,getConfig_Char,10);
-                            uart_write_bytes(EX_UART_NUM, (const char*) (getConfig_Char), strlen(getConfig_Char));//UART_NUM_1 EX_UART_NUM
-                            free(getConfig_Char);
-                            getChannelVe = 1;
-                        }
-                        if(getCmpMeshValue == 0)
-                        {
-                            uart_write_bytes(EX_UART_NUM, (const char*) (meshVersion), strlen(meshVersion));//UART_NUM_1 EX_UART_NUM
-                            getVersionVe = 1;                     
-                        }
-                        if (cmpValue == 0){
-                            configBuftmp = (uint8_t *)malloc((uartRead_.len - config_len + 1) * sizeof(uint8_t));
-                            if (configBuftmp == NULL){
-                                ESP_LOGE(TAG, "malloc for channel judge is  error!");
-                                esp_restart();
-                            }
-                            bzero(configBuftmp, (uartRead_.len - config_len + 1) * sizeof(uint8_t));
-                            memcpy(configBuftmp, &uartRead_.data[config_len], (uartRead_.len - config_len) * sizeof(uint8_t));
-                            resetFlashChannel = atoi((char *)configBuftmp);
-                            free(configBuftmp);
-                            if (resetFlashChannel <= 0){
-                                resetFlashChannel = defaultChannel;
-                            }
-                            else if (resetFlashChannel >= 13)
-                            {
-                                resetFlashChannel = 13;
-                            }
-                            nvs_set_i32(my_handle, "reset_nvs", resetFlashChannel);
-                            esp_restart();
-                        }
-                        memset(send_param->buffer,0,sizeof(uint8_t) * send_param->len);
-                        memcpy(&(send_param->buffer[SEND_BUF_HEAD]),uartRead_.data,sizeof(uint8_t)*uartRead_.len);
-                        send_param->len = SEND_BUF_HEAD + uartRead_.len;
-                        send_param->state = 1;
-                        if(getChannelVe == 1 || getVersionVe == 1){
-                            send_param->state = 0;
-                        }
-                    }
-                    else{
-                        send_param->len = ESPNOW_SEND_LEN;
-                        memset(send_param->buffer,0,sizeof(uint8_t) * send_param->len);
-                        send_param->state = 0;
-                    }
-                   example_espnow_data_prepare(send_param);
-                    tmpSendValue = esp_now_send(send_param->dest_mac, send_param->buffer, send_param->len);
-                    if(tmpSendValue != ESP_OK){
-                        tmpSendErrorNs ++;
-                    }else{
-                      tmpSendErrorNs = 0;  
-                    }
-
-                    if(tmpSendErrorNs >= 20){
-                    ESP_LOGE(TAG, "send data in xQueue fail many times");
-                    esp_restart();
-                    }
-                }while(tmpSendValue != ESP_OK);
-                break;
+                uartRead_.len = ESPNOW_SEND_LEN - SEND_BUF_HEAD;
             }
+        
+
+            getChannelVe = 0;
+            getVersionVe = 0;
+            setChannelVe = 0;
+            if ((uartRead_.len > 0) && (uartRead_.len <= (ESPNOW_SEND_LEN - SEND_BUF_HEAD)))
+            {
+                cmpValue = memcmp(configBuf, (char *)uartRead_.data, strlen(configBuf));
+                getCmpConfigValue = memcmp(getConfigBuf, (char *)uartRead_.data, strlen(getConfigBuf));
+                getCmpMeshValue = memcmp(getMeshVersion, (char *)uartRead_.data, strlen(getMeshVersion));
+                if (getCmpConfigValue == 0)
+                {
+                    getCmpConfigValue = resetFlashChannel;
+                    getConfig_Char = (char *)malloc(sizeof(uint8_t) * 3);
+                    if (getConfig_Char == NULL)
+                    {
+                        ESP_LOGE(TAG, "malloc for channel judge is  error!");
+                        module_restart_flag = 1;
+                        break;
+                        // esp_restart();
+                    }
+                    bzero(getConfig_Char, sizeof(uint8_t) * 3);
+                    itoa(getCmpConfigValue, getConfig_Char, 10);
+                    uart_write_bytes(EX_UART_NUM, (const char *)(getConfig_Char), strlen(getConfig_Char)); //UART_NUM_1 EX_UART_NUM
+                    free(getConfig_Char);
+                    getChannelVe = 1;
+                }
+                if (getCmpMeshValue == 0)
+                {
+                    uart_write_bytes(EX_UART_NUM, (const char *)(meshVersion), strlen(meshVersion)); //UART_NUM_1 EX_UART_NUM
+                    getVersionVe = 1;
+                }
+                if (cmpValue == 0)
+                {
+                    configBuftmp = (uint8_t *)malloc((uartRead_.len - config_len + 1) * sizeof(uint8_t));
+                    if (configBuftmp == NULL)
+                    {
+                        ESP_LOGE(TAG, "malloc for channel judge is  error!");
+                        module_restart_flag = 1;
+                        break;
+                        // esp_restart();
+                    }
+                    bzero(configBuftmp, (uartRead_.len - config_len + 1) * sizeof(uint8_t));
+                    memcpy(configBuftmp, &uartRead_.data[config_len], (uartRead_.len - config_len) * sizeof(uint8_t));
+                    resetFlashChannel = atoi((char *)configBuftmp);
+                    free(configBuftmp);
+                    if (resetFlashChannel <= 0)
+                    {
+                        resetFlashChannel = defaultChannel;
+                    }
+                    else if (resetFlashChannel >= 13)
+                    {
+                        resetFlashChannel = 13;
+                    }
+                    nvs_set_i32(my_handle, "reset_nvs", resetFlashChannel);
+                    setChannelVe = 1;
+                    module_restart_flag = 1;
+                    // esp_restart();
+                }
+                send_param->len = SEND_BUF_HEAD + uartRead_.len;
+                memset(send_param->buffer, 0, sizeof(uint8_t) * send_param->len);
+                memcpy(&(send_param->buffer[SEND_BUF_HEAD]), uartRead_.data, sizeof(uint8_t) * uartRead_.len);
+                send_param->state = 1;
+                if (getChannelVe == 1 || getVersionVe == 1 || setChannelVe == 1)
+                {
+                    send_param->state = 0;
+                }
+            }
+            else
+            {
+                send_param->len = SEND_BUF_HEAD;
+                memset(send_param->buffer, 0, sizeof(uint8_t) * send_param->len);
+                send_param->state = 0;
+            }
+
+            example_espnow_data_prepare(send_param);
+
+            while (tmpSendErrorNs <= 20)
+            {
+                tmpSendValue = esp_now_send(send_param->dest_mac, send_param->buffer, send_param->len);
+                if (tmpSendValue != ESP_OK)
+                {
+                    tmpSendErrorNs++;
+                    printf("send data in xQueue fail times: %d", tmpSendErrorNs);
+                    vTaskDelay(5 / portTICK_RATE_MS);
+                }
+                else
+                {
+                    tmpSendErrorNs = 0;
+                    break;
+                }
+            }
+
+            if (tmpSendErrorNs >= 20)
+            {
+                ESP_LOGE(TAG, "send data in xQueue fail many times");
+                module_restart_flag = 1;
+            }
+            break;
+        }
             case EXAMPLE_ESPNOW_RECV_CB:
             {
                 recv_cb = &evt.info.recv_cb;
@@ -333,7 +358,7 @@ static void example_espnow_task(void *pvParameter)
       
                 if (ret == EXAMPLE_ESPNOW_DATA_BROADCAST) {
                     if( (recv_cb->data_len >= 11) && (recv_state == 1) ){
-                         uart_write_bytes(EX_UART_NUM, (const char*) (&recv_cb->data[SEND_BUF_HEAD]), recv_cb->data_len - SEND_BUF_HEAD);//UART_NUM_1 EX_UART_NUM
+                        uart_write_bytes(EX_UART_NUM, (const char*) (&recv_cb->data[SEND_BUF_HEAD]), recv_cb->data_len - SEND_BUF_HEAD);//UART_NUM_1 EX_UART_NUM
                     }
                 }
              
@@ -345,7 +370,11 @@ static void example_espnow_task(void *pvParameter)
         }
     }
     ESP_LOGE(TAG, "xQueueReceive s_example_espnow_queue end");
+    esp_now_deinit();
+    vQueueDelete(s_example_espnow_queue);
+    ESP_LOGE(TAG, "xQueueReceive task delete");
     esp_restart();
+    vTaskDelete(NULL);
 }
 
 
@@ -353,7 +382,7 @@ static esp_err_t example_espnow_init(void)
 {
     example_espnow_send_param_t *send_param;
 
-    s_example_espnow_queue = xQueueCreate(ESPNOW_QUEUE_SIZE, sizeof(example_espnow_event_t));
+    s_example_espnow_queue = xQueueCreate(5, sizeof(example_espnow_event_t));
     if (s_example_espnow_queue == NULL) {
         ESP_LOGE(TAG, "Create mutex fail");
         esp_restart();
