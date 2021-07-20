@@ -72,8 +72,8 @@ static const char otaStartChar[] = "ota start";
 static uint8_t module_restart_flag = 0;
 
 // static const int8_t tx_power_value = 52;
-static xQueueHandle s_example_espnow_queue;
-static xQueueHandle s_example_espnow_queue2;
+static xQueueHandle s_example_espnow_queue_send;
+static xQueueHandle s_example_espnow_queue_recv;
 static TimerHandle_t  Swtmr1_Handle = NULL;
 
 
@@ -231,7 +231,7 @@ static void example_espnow_send_cb(const uint8_t *mac_addr, esp_now_send_status_
     evt.id = EXAMPLE_ESPNOW_SEND_CB;
     memcpy(send_cb->mac_addr, mac_addr, ESP_NOW_ETH_ALEN);
     send_cb->status = status;
-    if (xQueueSend(s_example_espnow_queue, &evt, XQUEUESEND_TIMEOUT) != pdTRUE) {// portMAX_DELAY 2000/portTICK_RATE_MS
+    if (xQueueSend(s_example_espnow_queue_send, &evt, XQUEUESEND_TIMEOUT) != pdTRUE) {// portMAX_DELAY 2000/portTICK_RATE_MS
         ESP_LOGW(TAG, "Send send queue fail");
     }
 }
@@ -255,7 +255,7 @@ static void example_espnow_recv_cb(const uint8_t *mac_addr, const uint8_t *data,
     }   
     memcpy(recv_cb->data, data, len);
     recv_cb->data_len = len;
-    if (xQueueSend(s_example_espnow_queue2, &evt, XQUEUESEND_TIMEOUT) != pdTRUE) {//portMAX_DELAY 2000/portTICK_RATE_MS
+    if (xQueueSend(s_example_espnow_queue_recv, &evt, XQUEUESEND_TIMEOUT) != pdTRUE) {//portMAX_DELAY 2000/portTICK_RATE_MS
         ESP_LOGW(TAG, "Send receive queue fail");
         free(recv_cb->data);
     }
@@ -306,7 +306,7 @@ static void example_espnow_task_recv(void *pvParameter)
     example_espnow_event_recv_cb_t *recv_cb = NULL;
     while (1)
     {
-        xQueueReceive(s_example_espnow_queue2, &evt, portMAX_DELAY);
+        xQueueReceive(s_example_espnow_queue_recv, &evt, portMAX_DELAY);
         if (evt.id == EXAMPLE_ESPNOW_RECV_CB)
         {
             recv_cb = &evt.info.recv_cb;
@@ -387,7 +387,7 @@ static void example_espnow_task_send(void *pvParameter)
     uint8_t getCmpHeartBeat = 1;
     while (module_restart_flag == 0)
     {
-        xQueueReceive(s_example_espnow_queue, &evt, portMAX_DELAY);
+        xQueueReceive(s_example_espnow_queue_send, &evt, portMAX_DELAY);
         if (evt.id == EXAMPLE_ESPNOW_SEND_CB)
         {
             tmpSendValue = 0;
@@ -532,9 +532,9 @@ static void example_espnow_task_send(void *pvParameter)
             }
         }
     }
-    ESP_LOGE(TAG, "xQueueReceive s_example_espnow_queue end");
+    ESP_LOGE(TAG, "xQueueReceive s_example_espnow_queue_send end");
     esp_now_deinit();
-    vQueueDelete(s_example_espnow_queue);
+    vQueueDelete(s_example_espnow_queue_send);
     ESP_LOGE(TAG, "xQueueReceive task delete");
     esp_restart();
     vTaskDelete(NULL);
@@ -544,14 +544,14 @@ static esp_err_t example_espnow_init(void)
 {
     example_espnow_send_param_t *send_param;
 
-    s_example_espnow_queue = xQueueCreate(10, sizeof(example_espnow_event_t));//10
-    if (s_example_espnow_queue == NULL) {
+    s_example_espnow_queue_send = xQueueCreate(10, sizeof(example_espnow_event_t));//10
+    if (s_example_espnow_queue_send == NULL) {
         ESP_LOGE(TAG, "Create mutex fail");
         esp_restart();
     }
 
-     s_example_espnow_queue2 = xQueueCreate(20, sizeof(example_espnow_event_t));//20
-    if (s_example_espnow_queue2 == NULL) {
+     s_example_espnow_queue_recv = xQueueCreate(20, sizeof(example_espnow_event_t));//20
+    if (s_example_espnow_queue_recv == NULL) {
         ESP_LOGE(TAG, "Create mutex fail");
         esp_restart();
     }
