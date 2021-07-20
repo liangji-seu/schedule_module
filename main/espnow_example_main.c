@@ -92,7 +92,7 @@ static struct espUartData uartRead_;
 //esp uart
 /////////////////////////////////////////////////////////////////////
 #define EX_UART_NUM UART_NUM_0
-#define BUF_SIZE (1024)
+#define BUF_SIZE (1024*4)
 #define RD_BUF_SIZE (BUF_SIZE)
 // #define SEND_BUF_HEAD sizeof(example_espnow_data_t)
 #define SEND_BUF_HEAD 10
@@ -100,7 +100,7 @@ static struct espUartData uartRead_;
 
 ///////////////////////////////////////////////////////////////////
 uint8_t otaStartData = 0;
-static char ota_write_data[1025] = { 0 };
+static char ota_write_data[BUF_SIZE+1] = { 0 };
 //////////////////////////////////////////////////////////////////
 
 void heartBeat_Callback(void* parameter)
