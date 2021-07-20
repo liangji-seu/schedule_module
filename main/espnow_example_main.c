@@ -109,7 +109,7 @@ void heartBeat_Callback(void* parameter)
   uart_write_bytes(EX_UART_NUM, (const char *)(hearCmdBuf), sizeof(hearCmdBuf));
 }
 
-static void example_espnow_task3(void *pvParameter)
+static void example_espnow_task_ota(void *pvParameter)
 {
     for (;;)
     {
@@ -297,7 +297,7 @@ void example_espnow_data_prepare(example_espnow_send_param_t *send_param)
     buf->crc = crc16_le(UINT16_MAX, (uint8_t const *)buf, send_param->len);
 }
 
-static void example_espnow_task2(void *pvParameter)
+static void example_espnow_task_recv(void *pvParameter)
 {
     example_espnow_event_t evt;
     uint8_t recv_state = 0;
@@ -328,7 +328,7 @@ static void example_espnow_task2(void *pvParameter)
     }
 }
 
-static void example_espnow_task(void *pvParameter)
+static void example_espnow_task_send(void *pvParameter)
 {
     example_espnow_event_t evt;
 
@@ -606,9 +606,9 @@ static esp_err_t example_espnow_init(void)
    
     memcpy(send_param->dest_mac, s_example_broadcast_mac, ESP_NOW_ETH_ALEN);
 
-   xTaskCreate(example_espnow_task, "example_espnow_task", 2048, send_param, 0, NULL);
-   xTaskCreate(example_espnow_task2, "example_espnow_task2", 2048, NULL, 4, NULL);
-   xTaskCreate(example_espnow_task3, "example_espnow_task3", 8192, NULL, 0, NULL);
+   xTaskCreate(example_espnow_task_send, "example_espnow_task_send", 2048, send_param, 0, NULL);
+   xTaskCreate(example_espnow_task_recv, "example_espnow_task_recv", 2048, NULL, 4, NULL);
+   xTaskCreate(example_espnow_task_ota, "example_espnow_task_ota", 8192, NULL, 0, NULL);
 
 
     return ESP_OK;
