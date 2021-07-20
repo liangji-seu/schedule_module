@@ -465,7 +465,7 @@ static void example_espnow_task_send(void *pvParameter)
                 }
                 if (getCmpMeshValue == 0)
                 {
-                    uart_write_bytes(EX_UART_NUM, (const char *)(GIT_COMMIT), strlen(GIT_COMMIT)); //UART_NUM_1 EX_UART_NUM
+                    uart_write_bytes(EX_UART_NUM, (const char *)(VERSION), strlen(VERSION)); //UART_NUM_1 EX_UART_NUM
                     getVersionVe = 1;
                 }
                 if (cmpValue == 0)
