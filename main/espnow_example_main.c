@@ -117,6 +117,10 @@ static void example_espnow_task_ota(void *pvParameter)
         {
             vTaskDelay(1000 / portTICK_RATE_MS);
         }
+
+        ESP_ERROR_CHECK( esp_now_unregister_send_cb() );
+        ESP_ERROR_CHECK( esp_now_unregister_recv_cb() );
+
         esp_err_t err;
         esp_ota_handle_t update_handle = 0;
         const esp_partition_t *update_partition = NULL;
