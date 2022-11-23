@@ -1,0 +1,6 @@
+build/
+tags
+test
+output
+version.h
+release

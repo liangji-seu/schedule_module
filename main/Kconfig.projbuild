@@ -1,4 +1,4 @@
-menu "Example Configuration"
+menu "Doorbell Configuration"
 
     choice ESPNOW_WIFI_MODE
         prompt "WiFi mode"
@@ -14,20 +14,20 @@ menu "Example Configuration"
 
     config ESPNOW_PMK
         string "ESPNOW primary master key"
-        default "pmk1234567890123"
+        default "pmk_door_1234567890123"
         help
-            ESPNOW primary master for the example to use. The length of ESPNOW primary master must be 16 bytes.
+            ESPNOW primary master for the doorbell to use. The length of ESPNOW primary master must be 16 bytes.
 
     config ESPNOW_LMK
         string "ESPNOW local master key"
-        default "lmk1234567890123"
+        default "lmk_door_1234567890123"
         help
-            ESPNOW local master for the example to use. The length of ESPNOW local master must be 16 bytes.
+            ESPNOW local master for the doorbell to use. The length of ESPNOW local master must be 16 bytes.
 
-    config ESPNOW_CHANNEL
+    config ESPNOW_DEFAULT_CHANNEL
         int "Channel"
-        default 1
-        range 1 13
+        default 0
+        range 0 14
         help
             The channel on which sending and receiving ESPNOW data.
 
@@ -40,22 +40,68 @@ menu "Example Configuration"
 
     config ESPNOW_SEND_DELAY
         int "Send delay"
-        default 1000
+        default 25
         range 0 65535
         help
             Delay between sending two ESPNOW data, unit: ms.
 
-    config ESPNOW_SEND_LEN
+    config ESPNOW_SEND_ROBOT_LEN
         int "Send len"
         range 10 250
-        default 10
+        default 250
         help
-            Length of ESPNOW data to be sent, unit: byte.
+            Length of ESPNOW data for robot to be sent, unit: byte.
+
+    config ESPNOW_SEND_BELL_LEN
+        int "Send len"
+        range 10 250
+        default 15
+        help
+            Length of ESPNOW data for bell to be sent, unit: byte.
 
     config ESPNOW_ENABLE_LONG_RANGE
         bool "Enable Long Range"
         default "n"
         help
             When enable long range, the PHY rate of ESP32 will be 512Kbps or 256Kbps
+
+    config ESPNOW_IS_ROBOT
+        bool "device is robot"
+        default "y"
+        help
+            Flag of robot.
+
+    config ESPNOW_IS_BELL
+        bool "device is bell"
+        default "n"
+        help
+            Flag of bell.
+
+    config ESPNOW_MAGIC_NUMBER
+        int "Magic number"
+        range 0 255
+        default 222 if ESPNOW_IS_ROBOT
+        default 111 if ESPNOW_IS_BELL
+        help
+            Magic number use to define robot or doorbell, the bigger number use for robot.
+
+    config ESPNOW_TAG
+        string "ESPNOW TAG"
+        default "espnow_robot" if ESPNOW_IS_ROBOT
+        default "espnow_bell" if ESPNOW_IS_BELL
+        help
+            Console tag for robot or bell.
+
+    config ESPNOW_ENABLE_POWER_TEST
+        bool "enable power consumption test"
+        default "n"
+        help
+            Enable some commands use for power consumption test.
+
+    config ESPNOW_ENABLE_SLEEP_MODE
+        bool "enable sleep mode for bell"
+        default "n"
+        help
+            Enable sleep mode for low power consumption of bell
 
 endmenu
