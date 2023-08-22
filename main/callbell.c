@@ -182,6 +182,13 @@ int callbell_espnow_data_parse(uint8_t *data, int len)
 
 void callbell_register(doorbell_espnow_send_param_t *send_param, send_type_t type)
 {
+    esp_now_peer_num_t peer_num;
+    esp_now_get_peer_num(&peer_num);
+    if(type == TYPE_MULTICAST && peer_num.total_num <=1){
+        //no callbell or netgate found, not send callbell bag, no need to register
+        return;
+    }
+
     if (esp_now_send((type==TYPE_BROADCAST)?broadcast_mac:NULL, send_param->buf_callbell, send_param->len_callbell) != ESP_OK) {
         ESP_LOGE(TAG, "callbell_register error");
     }
