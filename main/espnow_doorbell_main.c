@@ -611,6 +611,12 @@ void print_bytes(char *prefix, uint8_t *data, uint8_t len)
 static void doorbell_espnow_forward(doorbell_espnow_send_param_t *send_param, send_type_t type) {
     esp_err_t ret;
     uint8_t sendErrNs = 0;
+    esp_now_peer_num_t peer_num;
+    esp_now_get_peer_num(&peer_num);
+    if(type == TYPE_MULTICAST && peer_num.total_num <= 1){
+        //no callbell or netgate found, not send this callbell bag, no need to forward
+        return;
+    }
 
     do {
         print_bytes("espnow send: ", send_param->buf_robot, send_param->len_robot);
